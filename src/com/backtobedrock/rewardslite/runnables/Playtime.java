@@ -15,10 +15,8 @@ public class Playtime extends BukkitRunnable {
     private final PlayerData playerData;
     private final List<RewardData> rewards;
 
-    //time count
-    private int tickCount = 0;
-    private int playtimeTickCount = 0;
-    private int autoSaveCount = 0;
+    private long lastSavedMillis = System.currentTimeMillis();
+    private long lastUpdatedMillis = System.currentTimeMillis();
 
     public Playtime(Player player, PlayerData playerData) {
         this.plugin = JavaPlugin.getPlugin(Rewardslite.class);
@@ -28,7 +26,7 @@ public class Playtime extends BukkitRunnable {
     }
 
     public void start() {
-        this.runTaskTimer(this.plugin, 0, 1);
+        this.runTaskTimer(this.plugin, 0, 20);
     }
 
     public void stop() {
@@ -37,44 +35,42 @@ public class Playtime extends BukkitRunnable {
 
     @Override
     public void run() {
+        long now = System.currentTimeMillis();
+        long elapsed = now - this.lastUpdatedMillis;
+        this.lastUpdatedMillis = now;
+
+        // This function slows down with TPS. As a quick patch, estimate real the number
+        // of ticks that would've passed without lag, based on clock
+        int realTicksElapsed = (int) (elapsed / 50);
+
         if (this.playerData.isAfk()) {
-            this.playerData.increaseAfkTime(1);
+            this.playerData.increaseAfkTime(realTicksElapsed);
         } else {
-            this.playerData.increasePlaytime(1);
-            this.playtimeTickCount++;
+            this.playerData.increasePlaytime(realTicksElapsed);
         }
 
-        this.tickCount++;
-        if (this.tickCount == 20) {
-            boolean alteredRewards = false;
-            for (RewardData rewardData : this.rewards) {
-                if (!rewardData.hasCountedPrevious()) {
-                    rewardData.countPrevious(this.player, this.playerData);
-                    continue;
-                }
-
-                if (this.player.getLocation().getWorld() != null && rewardData.getDisableGainingPlaytimeInWorlds().contains(this.player.getLocation().getWorld().getName().toLowerCase())) {
-                    continue;
-                }
-
-                //countdown
-                if (!rewardData.isCountAfk()) {
-                    alteredRewards = rewardData.decreaseTimeLeft(this.playtimeTickCount, this.player, false) || alteredRewards;
-                } else {
-                    alteredRewards = rewardData.decreaseTimeLeft(this.tickCount, this.player, false) || alteredRewards;
-                }
+        boolean alteredRewards = false;
+        for (RewardData rewardData : this.rewards) {
+            if (!rewardData.hasCountedPrevious()) {
+                rewardData.countPrevious(this.player, this.playerData);
+                continue;
             }
-            this.tickCount = 0;
-            this.playtimeTickCount = 0;
 
-            if (alteredRewards) {
-                this.plugin.getPlayerRepository().updatePlayerData(this.playerData);
+            if (this.player.getLocation().getWorld() != null && rewardData.getDisableGainingPlaytimeInWorlds().contains(this.player.getLocation().getWorld().getName().toLowerCase())) {
+                continue;
+            }
+
+            if((this.playerData.isAfk() && rewardData.isCountAfk()) || !this.playerData.isAfk()) {
+                alteredRewards = rewardData.decreaseTimeLeft(realTicksElapsed, this.player, false) || alteredRewards;
             }
         }
 
-        this.autoSaveCount++;
-        if (this.autoSaveCount == 6000) {
-            this.autoSaveCount = 0;
+        if (alteredRewards) {
+            this.plugin.getPlayerRepository().updatePlayerData(this.playerData);
+        }
+
+        if (now - this.lastSavedMillis >= 300_000) {
+            this.lastSavedMillis = now;
             this.plugin.getPlayerRepository().updatePlayerData(this.playerData);
         }
     }
