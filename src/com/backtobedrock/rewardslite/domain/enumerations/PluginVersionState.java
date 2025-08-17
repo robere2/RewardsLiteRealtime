@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public enum PluginVersionState {
-    OUTDATED("&4There is a new &c%plugin_name% version (&c%latest_released_version%&4) available for download on &cspigotmc.org&4. Consider updating!"),
+    OUTDATED("&4There is a new &c%plugin_name% version (&c%latest_released_version%&4) available for download on &cspigotmc.org&4. You are running a fork &cRewardsLiteRealtime&4. Update only if necessary!"),
     LATEST(""),
     DEV_BUILD("&6You are running a development build of §e%plugin_name% &6(&c%current_version%&6), please use with caution and report all bugs.");
 
